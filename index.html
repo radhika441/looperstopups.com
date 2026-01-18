@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LOOPERSTOPUP</title>
+
+<style>
+*{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif}
+body{margin:0;background:#0f1720;color:#fff}
+.hidden{display:none}
+.header{display:flex;justify-content:space-between;align-items:center;padding:12px;background:#121a24}
+.brand{font-weight:900}
+.saldo{background:#1b2432;padding:6px 10px;border-radius:10px;font-size:13px;font-weight:800}
+.badges{display:flex;gap:10px;padding:10px}
+.badge,.btnSaldo{background:#1b2432;padding:10px 14px;border-radius:16px;font-weight:900;cursor:pointer}
+.container{padding:12px}
+.card{background:#1b2432;border-radius:16px;padding:14px;margin-bottom:12px}
+.btn{background:#f97316;color:#000;border:none;border-radius:14px;padding:12px;font-weight:900;cursor:pointer}
+.btn.gray{background:#2b3444;color:#fff}
+.btn.full{width:100%}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.item{background:#0f1720;border-radius:12px;padding:10px;border:2px solid transparent;cursor:pointer}
+.item.active{border-color:#f97316}
+input{width:100%;padding:12px;border-radius:12px;border:none;background:#0f1720;color:#fff}
+.small{font-size:12px}
+.err{color:#ef4444;font-size:12px}
+.ok{color:#22c55e;font-size:12px}
+.row{display:flex;gap:10px}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;z-index:99}
+.popup{background:#121a24;border-radius:16px;padding:22px;width:85%;max-width:420px;text-align:center}
+.promoBox{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.promoItem{background:#111827;border-radius:12px;height:60px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.promoItem.opened{background:#0f1720}
+.promoScroll{overflow-x:auto;white-space:nowrap;padding-bottom:8px}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+  <div class="brand">LOOPERSTOPUP</div>
+  <div class="saldo">Saldo loop: <span id="saldoText">0</span></div>
+</div>
+
+<div class="badges">
+  <div class="badge">⚡ FLASHSEND</div>
+  <div class="btnSaldo" onclick="openPromoGame()">GAME PROMO</div>
+</div>
+
+<!-- HOME -->
+<div class="container" id="home">
+  <div class="card">
+    <h3>Free Fire</h3>
+    <button class="btn full" onclick="openGame('ff')">Top Up Free Fire</button>
+  </div>
+  <div class="card">
+    <h3>Roblox</h3>
+    <button class="btn full" onclick="openGame('rbx')">Top Up Roblox</button>
+  </div>
+  <div class="card">
+    <h3>Mobile Legends</h3>
+    <button class="btn full" onclick="openGame('ml')">Top Up Mobile Legends</button>
+  </div>
+</div>
+
+<!-- GAME -->
+<div class="container hidden" id="game">
+  <div class="card">
+    <h3 id="gameTitle"></h3>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <div class="card">
+    <div class="small" id="playerLabel"></div>
+    <input id="playerInput">
+
+    <div class="small" style="margin-top:8px">Kode Promo</div>
+    <div class="promoScroll">
+      <input id="promo" style="width:100%;display:inline-block">
+    </div>
+    <div id="promoMsg"></div>
+
+    <div class="small" style="margin-top:10px">Total</div>
+    <div id="total" style="font-weight:900">Rp. 0</div>
+
+    <div class="row" style="margin-top:12px">
+      <button class="btn gray full" onclick="goHome()">← Kembali</button>
+      <button class="btn full" onclick="lanjut()">Lanjutkan</button>
+    </div>
+  </div>
+</div>
+
+<!-- KONFIRMASI -->
+<div class="container hidden" id="confirm">
+  <div class="card">
+    <h3>Konfirmasi</h3>
+    <div id="ringkasan" class="small" style="line-height:1.6"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn gray full" onclick="backGame()">← Kembali</button>
+      <button class="btn full" onclick="prosesTopup()">Konfirmasi</button>
+    </div>
+  </div>
+</div>
+
+<!-- PROCESS -->
+<div class="overlay" id="overlayProcess">
+  <div class="popup">
+    <h3 id="processText" style="color:#22c55e;">PROCESSING...</h3>
+    <button class="btn full hidden" id="btnBack" onclick="backHome()">Kembali ke Dashboard</button>
+  </div>
+</div>
+
+<!-- GAME PROMO -->
+<div class="overlay" id="overlayPromo">
+  <div class="popup">
+    <h3>GAME PROMO</h3>
+    <div class="small">Tebak kotak mana yang promo, kesempatan 3x</div>
+    <div class="promoBox" id="promoBox"></div>
+    <div id="promoResult" class="small" style="margin-top:10px"></div>
+    <div id="promoButtons" class="row" style="margin-top:10px;display:none">
+      <button class="btn gray full" onclick="usePromo()">Gunakan</button>
+      <button class="btn full" onclick="copyPromo()">Salin</button>
+    </div>
+    <button class="btn gray full" style="margin-top:12px" onclick="closePromo()">Kembali</button>
+  </div>
+</div>
+
+<script>
+const COOLDOWN=6*60*1000;
+let saldo=parseInt(localStorage.getItem("saldoLoop"))||130650;
+let selected=new Set();
+let currentGame="";
+let promoFromGame="";
+
+const PROMO_ALL=[
+ "PROMOCPTDSKONMRH!10%",
+ "MRHHHJDIHMATTT!10%20%",
+ "MRHFLSHCPT50%"
+];
+
+const FF_ITEMS=[
+ {n:5,p:775},
+ {n:10,p:1003},
+ {n:15,p:2126},
+ {n:20,p:3772},
+ {n:50,p:5881},
+ {n:79,p:8371},
+ {n:100,p:13911},
+ {n:150,p:18890},
+ {n:200,p:26492},
+ {n:500,p:59899},
+ {n:1500,p:179101},
+ {n:2300,p:241829},
+ {n:4500,p:488211, old:530002},
+ {n:15000,p:1428910},
+ {n:21530,p:1899999, old:2000000}
+];
+
+const RBX_ITEMS=[
+ {n:25,p:2880},
+ {n:30,p:6599},
+ {n:50,p:9100},
+ {n:72,p:12000},
+ {n:110,p:14999},
+ {n:150,p:39000,old:42551,label:"ROBUX MURAAH",color:"green"},
+ {n:175,p:53000},
+ {n:240,p:61558},
+ {n:285,p:75611},
+ {n:400,p:80829},
+ {n:620,p:92192},
+ {n:800,p:117991},
+ {n:1000,p:134782},
+ {n:1700,p:240315},
+ {n:2500,p:299999},
+ {n:4000,p:572822},
+ {n:6500,p:710080},
+ {n:12000,p:1599725},
+ {n:22500,p:3008102},
+ {n:50000,p:5072092}
+];
+
+const ML_ITEMS=[
+ {n:100,p:25517},
+ {n:250,p:65828},
+ {n:400,p:105872},
+ {n:650,p:177329},
+ {n:700,p:196818},
+ {n:800,p:239178},
+ {n:1006,p:280703},
+ {n:1136,p:278862},
+ {n:2610,p:599782},
+ {n:5000,p:1218002},
+ {n:7800,p:1938028}
+];
+
+saldoText.textContent=saldo.toLocaleString("id-ID");
+
+const home = document.getElementById("home");
+const game = document.getElementById("game");
+const confirm = document.getElementById("confirm");
+const grid = document.getElementById("grid");
+const promo = document.getElementById("promo");
+const promoMsg = document.getElementById("promoMsg");
+const total = document.getElementById("total");
+const playerInput = document.getElementById("playerInput");
+const gameTitle = document.getElementById("gameTitle");
+const playerLabel = document.getElementById("playerLabel");
+const ringkasan = document.getElementById("ringkasan");
+const overlayProcess = document.getElementById("overlayProcess");
+const processText = document.getElementById("processText");
+const btnBack = document.getElementById("btnBack");
+const overlayPromo = document.getElementById("overlayPromo");
+const promoBox = document.getElementById("promoBox");
+const promoResult = document.getElementById("promoResult");
+const promoButtons = document.getElementById("promoButtons");
+
+function goHome(){
+ ["home","game","confirm"].forEach(x=>document.getElementById(x).classList.add("hidden"));
+ home.classList.remove("hidden");
+}
+function openGame(g){
+ currentGame=g; selected.clear();
+ grid.innerHTML=""; promo.value = promoFromGame; promoMsg.innerHTML="";
+ total.textContent="Rp. 0"; playerInput.value="";
+ gameTitle.textContent=g==="ff"?"Free Fire":g==="rbx"?"Roblox":"Mobile Legends";
+ playerLabel.textContent=g==="ff"||g==="ml"?"Player ID":"Player Username";
+ renderItems(g==="ff"?FF_ITEMS:g==="rbx"?RBX_ITEMS:ML_ITEMS);
+ home.classList.add("hidden"); game.classList.remove("hidden");
+}
+function backGame(){confirm.classList.add("hidden");game.classList.remove("hidden");}
+
+function renderItems(arr){
+ arr.forEach((x,i)=>{
+  const el=document.createElement("div");
+  el.className="item";
+  el.innerHTML=`
+   <b>${x.n} ${currentGame==="ff"||currentGame==="ml"?"💎":"Robux"}</b>
+   <div class="small">
+    ${x.old?`<span style="text-decoration:line-through;color:#9ca3af">
+    Rp. ${x.old.toLocaleString("id-ID")}</span><br>`:""}
+    Rp. ${x.p.toLocaleString("id-ID")}
+    ${x.label?`<br><span style="color:${x.color||"#f97316"};font-weight:900">${x.label}</span>`:""}
+   </div>`;
+  el.onclick=()=>{
+   selected.has(i)?(selected.delete(i),el.classList.remove("active")):(selected.add(i),el.classList.add("active"));
+   hitung();
+  };
+  grid.appendChild(el);
+ });
+}
+
+function diskon(t,r){return Math.floor((t*(1-r))/100)*100}
+function hitung(){
+ let t=0; const items=currentGame==="ff"?FF_ITEMS:currentGame==="rbx"?RBX_ITEMS:ML_ITEMS;
+ selected.forEach(i=>t+=items[i].p);
+ promoMsg.innerHTML="";
+ const c=promo.value;
+ if(PROMO_ALL.includes(c)){
+   if(c.includes("50%")) t=diskon(t,0.50);
+   else if(c.includes("10%20%")) t=diskon(t,0.30);
+   else t=diskon(t,0.10);
+   promoMsg.innerHTML="<div class='ok'>Promo diterapkan</div>";
+ } else if(c!=="") promoMsg.innerHTML="<div class='err'>Kode promo tidak valid</div>";
+ total.textContent="Rp. "+t.toLocaleString("id-ID");
+}
+promo.oninput=hitung;
+
+function lanjut(){
+ const v=playerInput.value.trim();
+ if((currentGame==="ff")&&!/^\d{7,14}$/.test(v))return alert("Player ID tidak valid");
+ if((currentGame==="ml")&&!/^\d{8,9}$/.test(v))return alert("Player ID ML harus 8-9 digit");
+ if(currentGame==="rbx"&&v.length<3)return alert("Username tidak valid");
+ if(selected.size===0)return alert("Pilih item");
+ const items=currentGame==="ff"?FF_ITEMS:currentGame==="rbx"?RBX_ITEMS:ML_ITEMS;
+ let h=0,l=[],ti=0;
+ selected.forEach(i=>{h+=items[i].p;l.push(items[i].n);ti+=items[i].n;});
+ const c=promo.value;
+ if(PROMO_ALL.includes(c)){
+   if(c.includes("50%")) h=diskon(h,0.50);
+   else if(c.includes("10%20%")) h=diskon(h,0.30);
+   else h=diskon(h,0.10);
+ }
+ if(h>saldo)return alert("Saldo tidak cukup");
+
+ ringkasan.innerHTML=
+ `Game: ${currentGame==="ff"?"Free Fire":currentGame==="rbx"?"Roblox":"Mobile Legends"}<br>
+ ${currentGame==="ff"||currentGame==="ml"?"Diamond":"Robux"}: ${l.join(" + ")}<br>
+ Total ${currentGame==="ff"||currentGame==="ml"?"Diamond":"Robux"}: ${ti}<br>
+ Total Rp. ${h.toLocaleString("id-ID")}<br>
+ ${currentGame==="ff"||currentGame==="ml"?"Player ID":"Username"}: ${v}`;
+ game.classList.add("hidden");confirm.classList.remove("hidden");
+}
+
+function prosesTopup(){
+ overlayProcess.style.display="flex";
+ processText.textContent="PROCESSING...";
+ processText.style.color="#fff";
+ btnBack.classList.add("hidden");
+
+ setTimeout(()=>{
+  const items=currentGame==="ff"?FF_ITEMS:currentGame==="rbx"?RBX_ITEMS:ML_ITEMS;
+  let h=0;selected.forEach(i=>h+=items[i].p);
+  const c=promo.value;
+  if(PROMO_ALL.includes(c)){
+    if(c.includes("50%")) h=diskon(h,0.50);
+    else if(c.includes("10%20%")) h=diskon(h,0.30);
+    else h=diskon(h,0.10);
+  }
+
+  saldo-=h;localStorage.setItem("saldoLoop",saldo);
+  saldoText.textContent=saldo.toLocaleString("id-ID");
+  processText.textContent="PEMBAYARAN BERHASIL";
+  processText.style.color="#22c55e";
+  btnBack.classList.remove("hidden");
+ },11000);
+}
+function backHome(){overlayProcess.style.display="none";goHome();}
+
+function openSaldo(){
+ window.open("isi_saldo.html","_blank","width=420,height=600");
+}
+
+let promoChances=3;
+let promoCode="";
+const promoCodes=[
+ "PROMOCPTDSKONMRH!10%",
+ "MRHHHJDIHMATTT!10%20%",
+ "MRHFLSHCPT50%"
+];
+
+function openPromoGame(){
+ promoChances=3;
+ promoCode="";
+ promoResult.innerHTML="";
+ promoButtons.style.display="none";
+ overlayPromo.style.display="flex";
+ renderPromoBoxes();
+}
+
+function renderPromoBoxes(){
+ promoBox.innerHTML="";
+ for(let i=0;i<9;i++){
+  const box=document.createElement("div");
+  box.className="promoItem";
+  box.innerHTML="⬛";
+  box.onclick=()=>openBox(i,box);
+  promoBox.appendChild(box);
+ }
+}
+
+function openBox(i,el){
+ if(promoChances<=0 || promoCode) return;
+
+ promoChances--;
+ el.classList.add("opened");
+
+ if(i===2){promoCode=promoCodes[0];el.innerHTML="PROMO"}
+ else if(i===5){promoCode=promoCodes[1];el.innerHTML="PROMO"}
+ else if(i===7){promoCode=promoCodes[2];el.innerHTML="PROMO"}
+ else {el.innerHTML="ZONK"}
+
+ if(promoCode){
+  promoResult.innerHTML=`Kamu dapat promo!<br>${promoCode}`;
+  promoButtons.style.display="flex";
+ }else{
+  promoResult.innerHTML=`ZONK! Sisa kesempatan: ${promoChances}`;
+ }
+}
+
+function usePromo(){
+ promo.value=promoCode;
+ promoFromGame=promoCode;
+ hitung();
+ promoButtons.style.display="none";
+ promoResult.innerHTML="Promo diterapkan di input.";
+}
+
+function copyPromo(){
+ navigator.clipboard.writeText(promoCode);
+ promoResult.innerHTML="Promo berhasil disalin!";
+}
+
+function closePromo(){
+ overlayPromo.style.display="none";
+}
+
+setInterval(()=>{
+ saldo=parseInt(localStorage.getItem("saldoLoop"))||saldo;
+ saldoText.textContent=saldo.toLocaleString("id-ID");
+},1000);
+
+</script>
+</body>
+  </html>
